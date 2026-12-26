@@ -1,0 +1,83 @@
+name: iPad Simulator Screenshot
+
+on:
+  workflow_dispatch:
+
+jobs:
+  screenshot:
+    name: iPad Simulator build + screenshot
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: MitmCatGo/go.mod
+          cache: false
+
+      - name: Install XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Pick iPad Pro simulator (11-inch 3rd gen = 2021 M1 if available)
+        id: pick
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          d = json.load(sys.stdin)["devices"]
+          cands = []
+          for rt, devs in d.items():
+              for x in devs:
+                  if not x.get("isAvailable"): continue
+                  n = x["name"]
+                  if "iPad Pro" in n:
+                      score = 0
+                      if "11-inch" in n: score += 2
+                      if "3rd generation" in n: score += 4
+                      cands.append((score, n, x["udid"]))
+          cands.sort(reverse=True)
+          print(cands[0][2] if cands else "")
+          ')
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          echo "picked: $UDID"
+
+      - name: Build for iOS Simulator
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project MitmCat.xcodeproj \
+            -scheme MitmCat \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "id=${{ steps.pick.outputs.udid }}" \
+            -derivedDataPath .build/SIM \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tail -30
+
+      - name: Boot simulator, install, launch, screenshot
+        run: |
+          set -e
+          UDID="${{ steps.pick.outputs.udid }}"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          APP=".build/SIM/Build/Products/Debug-iphonesimulator/MitmCat.app"
+          ls -d "$APP"
+          xcrun simctl install "$UDID" "$APP"
+          SIMCTL_CHILD_MITMCAT_FORCE_LANDSCAPE=1 xcrun simctl launch "$UDID" sb.moe.mitmcat || true
+          sleep 8
+          xcrun simctl io "$UDID" screenshot shot-landscape.png
+          xcrun simctl io "$UDID" screenshot shot-2.png
+          ls -la shot-*.png
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v7
+        with:
+          name: ipad-simulator-screenshots
+          path: shot-*.png
+          if-no-files-found: error

@@ -15,5 +15,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.rootViewController = navigation
         window.makeKeyAndVisible()
         self.window = window
+
+        #if targetEnvironment(simulator)
+        // 仅模拟器截图验证用：MITMCAT_FORCE_LANDSCAPE=1 时把场景转为横屏（真机不编译此段）
+        if ProcessInfo.processInfo.environment["MITMCAT_FORCE_LANDSCAPE"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+            }
+        }
+        #endif
     }
 }
