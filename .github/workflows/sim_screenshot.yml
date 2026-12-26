@@ -70,9 +70,14 @@ jobs:
           ls -d "$APP"
           xcrun simctl install "$UDID" "$APP"
           SIMCTL_CHILD_MITMCAT_FORCE_LANDSCAPE=1 xcrun simctl launch "$UDID" sb.moe.mitmcat || true
-          sleep 8
+          sleep 6
+          xcrun simctl io "$UDID" screenshot shot-a.png || true
+          # 试 AppleScript 旋转 Simulator 设备方向（失败不影响）
+          open -a Simulator || true
+          sleep 2
+          osascript -e 'tell application "Simulator" to activate' -e 'delay 1' -e 'tell application "System Events" to key code 124 using command down' || echo "osascript rotate failed"
+          sleep 4
           xcrun simctl io "$UDID" screenshot shot-landscape.png
-          xcrun simctl spawn "$UDID" log show --last 30s --predicate 'process == "MitmCat"' --style compact 2>/dev/null | tail -40 || true
           ls -la shot-*.png
 
       - name: Upload screenshots
