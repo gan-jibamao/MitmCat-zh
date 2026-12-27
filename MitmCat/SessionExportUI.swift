@@ -21,6 +21,26 @@ extension UIViewController {
         }
         present(activity, animated: true)
     }
+
+    /// 所有会话导出：同一套分享面板。
+    func presentSessionExport(
+        _ sessions: [CaptureSession],
+        format: SessionExportFormat,
+        sourceView: UIView? = nil,
+        barButtonItem: UIBarButtonItem? = nil
+    ) {
+        guard let url = SessionExport.temporaryFile(for: sessions, format: format) else { return }
+        let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        if let barButtonItem {
+            activity.popoverPresentationController?.barButtonItem = barButtonItem
+        } else {
+            let anchor = sourceView ?? view
+            activity.popoverPresentationController?.sourceView = anchor
+            activity.popoverPresentationController?.sourceRect = sourceView?.bounds
+                ?? CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        }
+        present(activity, animated: true)
+    }
 }
 
 enum SessionExportMenu {

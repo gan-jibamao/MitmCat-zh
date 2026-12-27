@@ -37,6 +37,14 @@ enum SessionExport {
         }
     }
 
+    static func data(for sessions: [CaptureSession], format: SessionExportFormat) -> Data {
+        switch format {
+        case .har: return harData(for: sessions)
+        case .json: return jsonData(for: sessions)
+        case .zip: return zipData(for: sessions)
+        }
+    }
+
     static func suggestedFilename(for session: CaptureSession, format: SessionExportFormat) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -56,11 +64,36 @@ enum SessionExport {
         }
     }
 
+    /// 所有会话的临时导出文件（MitmCat-all-yyyyMMdd-HHmmss.<ext>）。
+    static func temporaryFile(for sessions: [CaptureSession], format: SessionExportFormat) -> URL? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let name = "MitmCat-all-\(formatter.string(from: Date())).\(format.fileExtension)"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        do {
+            try data(for: sessions, format: format).write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
     // MARK: - HAR 1.2
 
     static func harData(for session: CaptureSession) -> Data {
+        harDocument(entries: session.captures.reversed().map { harEntry(for: $0) })
+    }
+
+    /// 所有会话合并为一个 HAR：entries 按解析时间升序。
+    static func harData(for sessions: [CaptureSession]) -> Data {
+        let all = sessions.flatMap { $0.captures }
+        let sorted = all.sorted { ($0.parsedDate ?? .distantPast) < ($1.parsedDate ?? .distantPast) }
+        return harDocument(entries: sorted.map { harEntry(for: $0) })
+    }
+
+    private static func harDocument(entries: [[String: Any]]) -> Data {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
-        let entries = session.captures.reversed().map { harEntry(for: $0) }
         let log: [String: Any] = [
             "version": "1.2",
             "creator": [
@@ -192,6 +225,14 @@ enum SessionExport {
         return (try? encoder.encode(session)) ?? Data()
     }
 
+    /// 所有会话的 JSON 数组（CaptureSession[]）。
+    static func jsonData(for sessions: [CaptureSession]) -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return (try? encoder.encode(sessions)) ?? Data()
+    }
+
     // MARK: - ZIP
 
     static func zipData(for session: CaptureSession) -> Data {
@@ -199,6 +240,19 @@ enum SessionExport {
         zip.addFile(name: "session.har", contents: harData(for: session))
         zip.addFile(name: "session.json", contents: jsonData(for: session))
         zip.addFile(name: "README.txt", contents: Data(readme(for: session).utf8))
+        return zip.finalized()
+    }
+
+    /// 所有会话 ZIP：合并 HAR + 全部会话 JSON + 每个会话单独的 HAR。
+    static func zipData(for sessions: [CaptureSession]) -> Data {
+        var zip = SimpleZipWriter()
+        zip.addFile(name: "all-sessions.har", contents: harData(for: sessions))
+        zip.addFile(name: "sessions.json", contents: jsonData(for: sessions))
+        for (index, session) in sessions.enumerated() {
+            let name = String(format: "sessions/%02d-%@", index + 1, suggestedFilename(for: session, format: .har))
+            zip.addFile(name: name, contents: harData(for: session))
+        }
+        zip.addFile(name: "README.txt", contents: Data(readme(for: sessions).utf8))
         return zip.finalized()
     }
 
@@ -217,6 +271,23 @@ enum SessionExport {
         lines.append("")
         lines.append("session.har  - HAR 1.2 archive of this session")
         lines.append("session.json - MitmCat session JSON (CaptureSession)")
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    private static func readme(for sessions: [CaptureSession]) -> String {
+        let formatter = ISO8601DateFormatter()
+        let requests = sessions.reduce(0) { $0 + $1.requestCount }
+        let errors = sessions.reduce(0) { $0 + $1.errorCount }
+        var lines: [String] = []
+        lines.append("MitmCat all-sessions export")
+        lines.append("sessions: \(sessions.count)")
+        lines.append("requests: \(requests)")
+        lines.append("errors: \(errors)")
+        lines.append("exported: \(formatter.string(from: Date()))")
+        lines.append("")
+        lines.append("all-sessions.har   - merged HAR 1.2 of every session (sorted by time)")
+        lines.append("sessions.json      - MitmCat JSON array of all sessions")
+        lines.append("sessions/NN-*.har  - per-session HAR, newest first")
         return lines.joined(separator: "\n") + "\n"
     }
 }

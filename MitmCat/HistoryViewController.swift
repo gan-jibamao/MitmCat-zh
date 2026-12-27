@@ -12,6 +12,7 @@ final class HistoryViewController: UIViewController {
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private let segmentedControl = UISegmentedControl(items: ["会话 (0)", "收藏 (0)"])
     private var moreBarItem: UIBarButtonItem?
+    private var exportAllBarItem: UIBarButtonItem?
     private lazy var toast = ToastPresenter(hostView: view)
     private var cancellables: Set<AnyCancellable> = []
 
@@ -39,7 +40,14 @@ final class HistoryViewController: UIViewController {
             menu: makeMoreMenu()
         )
         moreBarItem = moreItem
-        navigationItem.rightBarButtonItem = moreItem
+
+        let exportAllItem = UIBarButtonItem(
+            image: UIImage(systemName: "square.and.arrow.up"),
+            menu: makeExportAllMenu()
+        )
+        exportAllItem.accessibilityLabel = "导出所有会话"
+        exportAllBarItem = exportAllItem
+        navigationItem.rightBarButtonItems = [moreItem, exportAllItem]
 
         segmentedControl.selectedSegmentIndex = 0
         segmentedControl.addTarget(self, action: #selector(segmentChanged), for: .valueChanged)
@@ -120,6 +128,16 @@ final class HistoryViewController: UIViewController {
             UIMenu(options: .displayInline, children: [logsAction]),
             clearAction,
         ])
+    }
+
+    private func makeExportAllMenu() -> UIMenu {
+        let actions = SessionExportFormat.allCases.map { format in
+            UIAction(title: format.menuTitle, image: UIImage(systemName: format.iconName)) { [weak self] _ in
+                guard let self else { return }
+                self.presentSessionExport(self.store.sessions, format: format, barButtonItem: self.exportAllBarItem)
+            }
+        }
+        return UIMenu(title: "导出所有会话", children: actions)
     }
 
     private func confirmClearSessions() {

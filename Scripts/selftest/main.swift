@@ -131,6 +131,42 @@ do {
     check(false, "ZIP write failed: \(error)")
 }
 
+// ---------- 所有会话 ----------
+let session2 = CaptureSession(
+    id: UUID(),
+    startedAt: Date(timeIntervalSince1970: 1798375300),
+    endedAt: nil,
+    captures: [c1]
+)
+let allSessions = [session, session2]
+let allHar = SessionExport.harData(for: allSessions)
+let allObj = (try? JSONSerialization.jsonObject(with: allHar)) as? [String: Any] ?? [:]
+let allLog = allObj["log"] as? [String: Any] ?? [:]
+let allEntries = allLog["entries"] as? [[String: Any]] ?? []
+check(allEntries.count == 3, "all-sessions HAR merges 2+1 captures")
+check(allEntries.first?["startedDateTime"] as? String == "2026-12-27T10:00:00.123Z",
+      "all-sessions HAR sorted by time (first = 10:00:00.123)")
+check(allEntries.last?["startedDateTime"] as? String == "2026-12-27T10:00:02.500Z",
+      "all-sessions HAR sorted by time (last = 10:00:02.500)")
+
+let allJson = SessionExport.jsonData(for: allSessions)
+if let arr = try? decoder.decode([CaptureSession].self, from: allJson) {
+    check(arr.count == 2, "all-sessions JSON decodes as [CaptureSession]")
+    check(arr.first?.id == session.id, "all-sessions JSON preserves session order")
+} else {
+    check(false, "all-sessions JSON decodes")
+}
+
+let allZip = SessionExport.zipData(for: allSessions)
+var allCdCount = 0
+if allZip.count >= 4 {
+    for i in 0..<(allZip.count - 3) where allZip[allZip.startIndex + i ..< allZip.startIndex + i + 4] == cdSig {
+        allCdCount += 1
+    }
+}
+check(allCdCount == 5, "all-sessions ZIP has 5 entries (merged har + sessions.json + 2 per-session har + README) got \(allCdCount)")
+try? allZip.write(to: URL(fileURLWithPath: "/tmp/mitmcat-selftest-all.zip"))
+
 print(failures == 0 ? "ALL PASSED" : "\(failures) FAILURES")
 if failures > 0 {
     fatalError("SessionExport self-test failed")

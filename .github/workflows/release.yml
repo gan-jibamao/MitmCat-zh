@@ -66,6 +66,8 @@ jobs:
           .build/selftest/selftest
           unzip -t /tmp/mitmcat-selftest.zip
           unzip -l /tmp/mitmcat-selftest.zip
+          unzip -t /tmp/mitmcat-selftest-all.zip
+          unzip -l /tmp/mitmcat-selftest-all.zip
 
       - name: Install XcodeGen
         env:
