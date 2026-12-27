@@ -256,6 +256,45 @@ extension HistoryViewController: UITableViewDataSource, UITableViewDelegate {
 
     func tableView(
         _ tableView: UITableView,
+        trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath
+    ) -> UISwipeActionsConfiguration? {
+        guard indexPath.section == 1, selectedSegment == .sessions,
+              store.sessions.indices.contains(indexPath.row)
+        else { return nil }
+        let session = store.sessions[indexPath.row]
+        let cell = tableView.cellForRow(at: indexPath)
+
+        let export = UIContextualAction(style: .normal, title: "导出") { [weak self] _, _, completion in
+            self?.presentExportPicker(for: session, sourceView: cell)
+            completion(true)
+        }
+        export.image = UIImage(systemName: "square.and.arrow.up")
+        export.backgroundColor = .systemBlue
+
+        let delete = UIContextualAction(style: .destructive, title: "删除") { [weak self] _, _, completion in
+            self?.store.deleteSessions(at: IndexSet(integer: indexPath.row))
+            completion(true)
+        }
+        return UISwipeActionsConfiguration(actions: [delete, export])
+    }
+
+    private func presentExportPicker(for session: CaptureSession, sourceView: UIView?) {
+        let alert = UIAlertController(title: "导出会话", message: nil, preferredStyle: .actionSheet)
+        for format in SessionExportFormat.allCases {
+            alert.addAction(UIAlertAction(title: format.menuTitle, style: .default) { [weak self] _ in
+                self?.presentSessionExport(session, format: format, sourceView: sourceView)
+            })
+        }
+        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        if let pop = alert.popoverPresentationController {
+            pop.sourceView = sourceView ?? view
+            pop.sourceRect = sourceView?.bounds ?? CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        }
+        present(alert, animated: true)
+    }
+
+    func tableView(
+        _ tableView: UITableView,
         contextMenuConfigurationForRowAt indexPath: IndexPath,
         point: CGPoint
     ) -> UIContextMenuConfiguration? {
