@@ -259,10 +259,21 @@ extension HistoryViewController: UITableViewDataSource, UITableViewDelegate {
         contextMenuConfigurationForRowAt indexPath: IndexPath,
         point: CGPoint
     ) -> UIContextMenuConfiguration? {
-        guard indexPath.section == 1,
-              selectedSegment == .favorites,
-              store.favorites.indices.contains(indexPath.row)
-        else { return nil }
+        guard indexPath.section == 1 else { return nil }
+
+        if selectedSegment == .sessions {
+            guard store.sessions.indices.contains(indexPath.row) else { return nil }
+            let session = store.sessions[indexPath.row]
+            return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+                guard let self else { return nil }
+                let export = SessionExportMenu.exportMenu(for: session) { [weak self] format in
+                    self?.presentSessionExport(session, format: format)
+                }
+                return UIMenu(children: [export])
+            }
+        }
+
+        guard store.favorites.indices.contains(indexPath.row) else { return nil }
 
         let item = store.favorites[indexPath.row]
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
@@ -295,6 +306,7 @@ final class SessionDetailViewController: UIViewController {
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private let searchController = UISearchController(searchResultsController: nil)
     private lazy var toast = ToastPresenter(hostView: view)
+    private var exportBarItem: UIBarButtonItem?
 
     private var searchText = ""
     private var selectedFilter: CaptureFilter = .all
@@ -335,7 +347,14 @@ final class SessionDetailViewController: UIViewController {
         )
         deleteItem.tintColor = .systemRed
         deleteItem.accessibilityLabel = "删除会话"
-        navigationItem.rightBarButtonItem = deleteItem
+
+        let exportItem = UIBarButtonItem(
+            image: UIImage(systemName: "square.and.arrow.up"),
+            menu: makeSessionExportMenu()
+        )
+        exportItem.accessibilityLabel = "导出会话"
+        exportBarItem = exportItem
+        navigationItem.rightBarButtonItems = [deleteItem, exportItem]
 
         searchController.searchResultsUpdater = self
         searchController.obscuresBackgroundDuringPresentation = false
@@ -374,6 +393,16 @@ final class SessionDetailViewController: UIViewController {
                 self?.tableView.reloadData()
             }
             .store(in: &cancellables)
+    }
+
+    private func makeSessionExportMenu() -> UIMenu {
+        let actions = SessionExportFormat.allCases.map { format in
+            UIAction(title: format.menuTitle, image: UIImage(systemName: format.iconName)) { [weak self] _ in
+                guard let self, let session = self.session else { return }
+                self.presentSessionExport(session, format: format, barButtonItem: self.exportBarItem)
+            }
+        }
+        return UIMenu(children: actions)
     }
 
     @objc private func confirmDeleteSession(_ sender: UIBarButtonItem) {

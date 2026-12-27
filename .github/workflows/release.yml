@@ -53,6 +53,20 @@ jobs:
         working-directory: MitmCatGo
         run: go test -v ./...
 
+      - name: Run SessionExport self-test (HAR / JSON / ZIP)
+        run: |
+          mkdir -p .build/selftest
+          cp Scripts/selftest/main.swift .build/selftest/main.swift
+          swiftc -O \
+            MitmCat/Capture.swift \
+            MitmCat/CaptureHistory.swift \
+            MitmCat/SessionExport.swift \
+            .build/selftest/main.swift \
+            -o .build/selftest/selftest
+          .build/selftest/selftest
+          unzip -t /tmp/mitmcat-selftest.zip
+          unzip -l /tmp/mitmcat-selftest.zip
+
       - name: Install XcodeGen
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
